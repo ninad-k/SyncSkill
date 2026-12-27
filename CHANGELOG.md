@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A linked folder inside a skill is hashed the way it is copied. It used to plan a pull right after the first sync, which replaced the link with a copy, and edits made in the linked folder were never pushed.
 - A broken link inside one skill no longer makes `plan` fail for every skill.
 - A skill folder that is itself a link can be pulled. The pull used to stop with an error.
+- A link from a skill into the shared copy of the same skill no longer makes a copy remove the shared files. They were in the backup, but the copy stopped with an error.
 
 ### Changed
 

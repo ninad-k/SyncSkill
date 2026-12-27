@@ -235,6 +235,56 @@ class LinkedSkillFolderTests(SyncTestCase):
         self.assertClean(self.plan())
 
 
+class LinkIntoTheSharedCopyTests(SyncTestCase):
+    """A link in the local skill that leads into the shared copy of the same
+    skill, so the two sides are one folder or one file there."""
+
+    def setUp(self):
+        super().setUp()
+        self.local_skill("alpha", {"SKILL.md": "v1\n"})
+        self.shared = self.remote_skill(
+            "alpha", {"SKILL.md": "v1\n", "lib/a.py": "a\n", "notes.md": "notes\n"})
+        self.lib = self.link(os.path.join(self.shared, "lib"),
+                             os.path.join(self.skills, "alpha", "lib"))
+        self.notes = self.link(os.path.join(self.shared, "notes.md"),
+                               os.path.join(self.skills, "alpha", "notes.md"))
+        self.sync_all()
+
+    def assertSharedFilesIntact(self):
+        self.assertEqual(self.read(os.path.join(self.shared, "lib", "a.py")), "a\n")
+        self.assertEqual(self.read(os.path.join(self.shared, "notes.md")), "notes\n")
+        self.assertTrue(os.path.islink(self.lib))
+        self.assertTrue(os.path.islink(self.notes))
+
+    def test_nothing_to_do(self):
+        self.assertClean(self.plan())
+
+    def test_push_leaves_the_shared_files_alone(self):
+        """The copy used to remove each shared file and then find nothing to copy."""
+        self.write(os.path.join(self.skills, "alpha", "SKILL.md"), "v2\n")
+        self.assertEqual(self.sync_all()["pushed"], ["alpha"])
+        self.assertEqual(self.read(os.path.join(self.shared, "SKILL.md")), "v2\n")
+        self.assertSharedFilesIntact()
+        self.assertClean(self.plan())
+
+    def test_pull_keeps_the_links(self):
+        self.write(os.path.join(self.shared, "SKILL.md"), "v2 remote\n")
+        done = self.sync_all()
+        self.assertEqual(done["pulled"], ["alpha"])
+        self.assertNotIn("unlinked", done)
+        self.assertSharedFilesIntact()
+        self.assertClean(self.plan())
+
+    def test_skill_folder_linked_to_its_shared_copy(self):
+        shared = self.remote_skill("beta", {"SKILL.md": "b\n", "x/y.md": "y\n"})
+        self.link(shared, os.path.join(self.skills, "beta"))
+        self.assertClean(self.plan())
+        for side in ("push", "pull"):
+            self.apply(**{side: "beta"})
+            self.assertEqual(self.read(os.path.join(shared, "x", "y.md")), "y\n")
+            self.assertEqual(self.read(os.path.join(shared, "SKILL.md")), "b\n")
+
+
 @unittest.skipUnless(os.name == "nt", "junctions exist only on Windows")
 class JunctionTests(SyncTestCase):
     """A junction is the usual way to link a folder on Windows."""

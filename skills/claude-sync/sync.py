@@ -188,8 +188,12 @@ def mirror(src, dst, unlinked, s_above=(), d_above=()):
     written through: one that already leads to the same content is left
     alone, any other is taken out (and noted in `unlinked`) so that a real
     file or folder can take its place. What it pointed to is not touched.
+    Where a link makes src and dst one folder or one file, there is nothing
+    to copy, and removing the old copy first would destroy the only one.
     """
     os.makedirs(dst, exist_ok=True)
+    if os.path.realpath(src) == os.path.realpath(dst):
+        return
     s_above += (os.path.realpath(src),)
     d_above += (os.path.realpath(dst),)
     s_dirs, s_files = entries(src, s_above)
@@ -212,6 +216,8 @@ def mirror(src, dst, unlinked, s_above=(), d_above=()):
             raise SystemExit(f"cannot put a file at {d}: "
                              "the folder there holds files that are not synced")
         elif os.path.lexists(d):
+            if os.path.realpath(s) == os.path.realpath(d):
+                continue
             os.remove(d)
         shutil.copy2(s, d)
     for name in s_dirs:

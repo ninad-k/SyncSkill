@@ -39,6 +39,7 @@ Links (symbolic links, and junctions on Windows) are read through but never writ
 - A link that already leads to the same content as the copy being pulled is left alone.
 - When a pull has to change something behind a link, the link is replaced by a real file or folder with the new content. What the link pointed to is not changed. `apply` and `auto` list each replaced link under `unlinked`, as `skill/path`.
 - A broken link, and a link that leads back to a folder it is inside, are skipped.
+- A link that leads into the shared copy of the same skill makes the two sides one folder or one file. There is nothing to copy there, so it is left alone.
 - The skill folder itself may be a link, for example into a repository checkout. The folder it points to is then the skill, and a pull updates that folder.
 
 ## The per-machine state file
