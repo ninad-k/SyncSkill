@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from _load import load_scheduler, no_subprocess
+from _load import SKILL_DIR, load_scheduler, no_subprocess
 
 
 class FakeModule:
@@ -124,6 +124,23 @@ class WindowsScriptTests(SchedulerCase):
 
     def test_ps_quoting(self):
         self.assertEqual(self.s._ps("it's"), "'it''s'")
+
+
+class WindowsRemoveScriptTests(SchedulerCase):
+    def test_unregisters_only_a_task_that_is_there(self):
+        lines = self.s.windows_remove_script().splitlines()
+        self.assertEqual(lines[1], "if (Get-ScheduledTask -TaskName 'ClaudeSync' -ErrorAction SilentlyContinue) {")
+        self.assertEqual(lines[2].strip(), "Unregister-ScheduledTask -TaskName 'ClaudeSync' -Confirm:$false")
+
+    def test_a_failure_to_unregister_is_not_hidden(self):
+        s = self.s.windows_remove_script()
+        self.assertEqual(s.splitlines()[0], "$ErrorActionPreference = 'Stop'")
+        self.assertEqual(s.count("SilentlyContinue"), 1, "only the look may fail quietly")
+
+    def test_a_task_that_is_not_there_is_not_a_failure(self):
+        # PowerShell's exit status follows its last command, and the look fails
+        # when there is no task. The script has to say that this is fine.
+        self.assertEqual(self.s.windows_remove_script().splitlines()[-1], "exit 0")
 
 
 class LaunchdPlistTests(SchedulerCase):
@@ -330,6 +347,42 @@ class ProcessHelperTests(SchedulerCase):
         with self.run_mock(returncode=1, stderr="bad"):
             with self.assertRaises(SystemExit):
                 self.s._crontab_write(["a"])
+
+
+@unittest.skipUnless(os.name == "nt" and os.environ.get("CLAUDE_SYNC_TEST_TASK_SCHEDULER"),
+                     "registers a real scheduled task: only on Windows, and only when "
+                     "CLAUDE_SYNC_TEST_TASK_SCHEDULER is set, as it is in CI")
+class RealTaskSchedulerTests(unittest.TestCase):
+    """The scripts run by the real PowerShell against the real Task Scheduler.
+
+    Everything above tests the text of the scripts. Only this shows that Windows
+    takes them, so CI runs it, on a machine that is thrown away afterwards.
+    """
+
+    def test_install_show_and_remove(self):
+        s = load_scheduler()
+        self.addCleanup(s.remove)
+        gone = {"removed": "Windows Task Scheduler", "task": "ClaudeSync"}
+        with tempfile.TemporaryDirectory() as d:
+            sync_dir = os.path.join(d, "My Sync")
+
+            self.assertEqual(s.remove(), gone, "removing what is not there is fine")
+            self.assertEqual(s.show(), {"scheduled": False})
+
+            out = s.install(os.path.join(SKILL_DIR, "sync.py"), sync_dir=sync_dir, hours=6)
+            self.assertEqual((out["installed"], out["task"]), ("Windows Task Scheduler", "ClaudeSync"))
+            self.assertIn("every 6 hours", out["triggers"])
+            self.assertEqual(out["command"][-2:], ["--dir", sync_dir])
+
+            shown = s.show()
+            self.assertIs(shown["scheduled"], True)
+            self.assertEqual(shown["command"], out["command"][0] + " " + s._win_args(out["command"][1:]))
+            for key in ("state", "last_run", "last_result", "next_run"):
+                self.assertIn(key, shown)
+
+            self.assertEqual(s.remove(), gone)
+            self.assertEqual(s.show(), {"scheduled": False})
+            self.assertEqual(s.remove(), gone)
 
 
 if __name__ == "__main__":
