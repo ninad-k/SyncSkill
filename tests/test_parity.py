@@ -76,6 +76,33 @@ def can_link():
 
 
 CAN_LINK = can_link()
+_stderr_encoding = []
+
+
+def python_stderr_encoding():
+    """The encoding Python writes messages in when stderr is a pipe, as it is here.
+
+    UTF-8 on most systems, the system's code page on Windows. sync.py is run with -I,
+    so this asks a Python run the same way.
+    """
+    if not _stderr_encoding:
+        r = subprocess.run([sys.executable, "-I", "-c", "import sys; print(sys.stderr.encoding)"],
+                           capture_output=True, timeout=60)
+        _stderr_encoding.append(r.stdout.decode("ascii").strip() or "utf-8")
+    return _stderr_encoding[0]
+
+
+def rooted(text, root, in_json=False):
+    """`text` with {ROOT} swapped for a world's root, written as this system writes paths.
+
+    "{ROOT}/home" becomes the home folder exactly as the tool is told it (with a
+    backslash on Windows), which is what the tool looks for in an MCP server's settings.
+    Inside JSON text the path is escaped as JSON escapes it.
+    """
+    below = root + os.sep
+    if in_json:
+        root, below = json.dumps(root)[1:-1], json.dumps(below)[1:-1]
+    return text.replace("{ROOT}/", below).replace("{ROOT}", root)
 
 
 class World:
@@ -102,8 +129,9 @@ class World:
         args = [a.replace("{ROOT}", self.root) for a in args]
         r = subprocess.run(self.tool + args, capture_output=True, env=full,
                            cwd=self.path(cwd) if cwd else self.root, timeout=300)
-        # Bytes as they came: the line ends are part of what is compared.
-        return r.returncode, r.stdout.decode("utf-8"), r.stderr.decode("utf-8", "replace")
+        # As they came: the line ends are part of what is compared, and the two tools
+        # do not write their messages in the same encoding.
+        return r.returncode, r.stdout.decode("utf-8"), r.stderr
 
     # ---------- what the comparison looks at ----------
 
@@ -185,13 +213,13 @@ class ParityCase(unittest.TestCase):
         for w in self.worlds:
             step(w)
 
-    def write(self, rel, text, when=None, mode=None):
+    def write(self, rel, text, when=None, mode=None, in_json=False):
         """A file with the given text. `when` is its modified time, by default the next tick."""
         when = self.tick() if when is None else when
         self.history.append("write %s" % rel)
 
         def step(w):
-            data = text.replace("{ROOT}", w.root) if isinstance(text, str) else text
+            data = rooted(text, w.root, in_json) if isinstance(text, str) else text
             data = data.encode("utf-8") if isinstance(data, str) else data
             path = w.path(rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -215,7 +243,7 @@ class ParityCase(unittest.TestCase):
         self.skill(REMOTE, name, files or {"SKILL.md": "# %s\n" % name})
 
     def as_json(self, rel, data):
-        self.write(rel, json.dumps(data))
+        self.write(rel, json.dumps(data), in_json=True)
 
     def remove(self, rel):
         self.history.append("remove %s" % rel)
@@ -294,6 +322,12 @@ class ParityCase(unittest.TestCase):
         self.history.append("run " + " ".join(args))
         (code, out, err), (code2, out2, err2) = [self.run_in(w, args, env, cwd) for w in self.worlds]
         py, rs = self.worlds
+        # sync.py writes its messages in Python's encoding for a pipe, with what that
+        # cannot hold escaped. The binary writes UTF-8. Read each as it was written,
+        # then put the binary's message the way Python would have.
+        encoding = python_stderr_encoding()
+        err = err.decode(encoding, "replace")
+        err2 = err2.decode("utf-8", "replace").encode(encoding, "backslashreplace").decode(encoding)
         where = "\n  ".join(["after:"] + self.history[-12:])
         self.assertEqual(code2, code, "exit status\n%s\nsync.py: %s\nbinary: %s" % (where, err, err2))
         self.assertEqual(rs.clean(out2), py.clean(out), "output\n" + where)
@@ -644,7 +678,9 @@ class ManifestParity(ParityCase):
         text = self.read(SHARED + "/manifest.json")
         self.assertNotIn("s3cr3t", text)
         self.assertNotIn("Bearer", text)
-        self.assertNotIn(self.worlds[0].root, text)
+        for root in (self.worlds[0].root, json.dumps(self.worlds[0].root)[1:-1]):
+            self.assertNotIn(root, text)
+        self.assertIn('"{HOME}/bin/gh-mcp"', text)
         self.sync("manifest", "--plugins", "all", "--connectors", "Slack")
         p = self.plan()
         self.assertEqual(p["mcp"], {"missing_here": [], "not_in_manifest": [], "differs_from_manifest": []})
