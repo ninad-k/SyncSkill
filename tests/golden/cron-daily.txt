@@ -1,0 +1,2 @@
+@reboot /usr/bin/syncskill auto --dir /srv/sync >/dev/null 2>&1 # claude-sync
+0 0 */1 * * /usr/bin/syncskill auto --dir /srv/sync >/dev/null 2>&1 # claude-sync

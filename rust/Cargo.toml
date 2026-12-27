@@ -1,0 +1,22 @@
+[package]
+name = "syncskill"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Keep Claude Code skills, MCP servers and tools in sync across your computers through a shared folder."
+license = "GPL-3.0-only"
+repository = "https://github.com/ninad-k/SyncSkill"
+readme = "README.md"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+gethostname = "1.1.0"
+serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.11.3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

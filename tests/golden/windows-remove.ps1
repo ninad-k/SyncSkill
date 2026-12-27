@@ -1,0 +1,1 @@
+Unregister-ScheduledTask -TaskName 'ClaudeSync' -Confirm:$false -ErrorAction SilentlyContinue

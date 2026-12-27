@@ -1,0 +1,2 @@
+@reboot '/opt/my tools/python3' -I '/home/me/it'"'"'s/sync.py' auto --dir '/mnt/one drive/$HOME "x" é' '' >/dev/null 2>&1 # claude-sync
+0 */23 * * * '/opt/my tools/python3' -I '/home/me/it'"'"'s/sync.py' auto --dir '/mnt/one drive/$HOME "x" é' '' >/dev/null 2>&1 # claude-sync
