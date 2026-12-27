@@ -23,6 +23,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -37,6 +38,7 @@ STATE_FILE = os.path.join(CLAUDE_DIR, "claude-sync-state.json")
 LOCK_FILE = os.path.join(CLAUDE_DIR, "claude-sync.lock")
 LAST_RUN_FILE = os.path.join(CLAUDE_DIR, "claude-sync-last-run.json")
 SKIP = {".git", "__pycache__", "node_modules", ".venv"}
+JUNCTION = 0xA0000003     # Windows reparse tag of a folder junction
 HOME_TOKEN = "{HOME}"
 SETTLE_SECONDS = 120      # auto skips remote skills changed this recently (still uploading)
 LOCK_STALE_SECONDS = 1800
@@ -69,13 +71,64 @@ def skill_names(root):
             if os.path.isfile(os.path.join(root, n, "SKILL.md"))}
 
 
-def walk(root):
-    for d, dirs, files in os.walk(root):
-        dirs[:] = sorted(x for x in dirs if x not in SKIP)
-        for f in sorted(files):
-            if not f.endswith(".pyc"):
-                p = os.path.join(d, f)
-                yield os.path.relpath(p, root).replace("\\", "/"), p
+def ignored(name):
+    """An entry the sync never reads, copies or removes, whatever kind it is."""
+    return name in SKIP or name.endswith(".pyc")
+
+
+def is_link(path):
+    """A symbolic link or, on Windows, a junction."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) == JUNCTION
+
+
+def remove_link(path, unlinked):
+    """Remove a link, never what it points to, and note it in `unlinked`."""
+    try:
+        os.unlink(path)
+    except OSError:
+        os.rmdir(path)  # a link to a folder, on Windows
+    unlinked.append(path)
+
+
+def entries(folder, above):
+    """The subfolders and files to sync in folder, as two sorted lists of names.
+
+    Links are followed, so a link to a folder counts as a folder. Left out
+    are ignored names, broken links, anything that is neither a file nor a
+    folder, and a link back to one of the folders in `above` (the real paths
+    of the folders we are already inside).
+    """
+    dirs, files = [], []
+    for name in sorted(os.listdir(folder)):
+        p = os.path.join(folder, name)
+        if ignored(name):
+            continue
+        if os.path.isdir(p):
+            if os.path.realpath(p) not in above:
+                dirs.append(name)
+        elif os.path.isfile(p):
+            files.append(name)
+    return dirs, files
+
+
+def walk(root, above=(), rel=""):
+    """Every file to sync under root, as (path under root with "/", full path).
+
+    A folder's own files come first, then its subfolders, each sorted by
+    name. The hash depends on this order.
+    """
+    if not os.path.isdir(root):
+        return
+    above += (os.path.realpath(root),)
+    dirs, files = entries(root, above)
+    for f in files:
+        yield rel + f, os.path.join(root, f)
+    for d in dirs:
+        yield from walk(os.path.join(root, d), above, rel + d + "/")
 
 
 def digest(root):
@@ -100,16 +153,101 @@ def valid_name(n):
             and "/" not in n and "\\" not in n and ":" not in n)
 
 
+def same_file(a, b):
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        return fa.read() == fb.read()
+
+
+def same(a, b, a_above, b_above):
+    """True when two folders hold the same synced files."""
+    fa, fb = dict(walk(a, a_above)), dict(walk(b, b_above))
+    return fa.keys() == fb.keys() and all(same_file(fa[r], fb[r]) for r in fa)
+
+
+def drop(path, above, unlinked):
+    """Remove one synced entry: a link itself, a file, or a folder's synced files."""
+    if is_link(path):
+        remove_link(path, unlinked)
+    elif os.path.isdir(path):
+        above += (os.path.realpath(path),)
+        dirs, files = entries(path, above)
+        for name in files + dirs:
+            drop(os.path.join(path, name), above, unlinked)
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass  # it still holds entries that are not synced
+    else:
+        os.remove(path)
+
+
+def mirror(src, dst, unlinked, s_above=(), d_above=()):
+    """Make the synced files in dst the same as those in src.
+
+    Ignored entries in dst stay where they are. A link in dst is never
+    written through: one that already leads to the same content is left
+    alone, any other is taken out (and noted in `unlinked`) so that a real
+    file or folder can take its place. What it pointed to is not touched.
+    """
+    os.makedirs(dst, exist_ok=True)
+    s_above += (os.path.realpath(src),)
+    d_above += (os.path.realpath(dst),)
+    s_dirs, s_files = entries(src, s_above)
+    d_dirs, d_files = entries(dst, d_above)
+
+    for name in d_files:
+        if name not in s_files:
+            drop(os.path.join(dst, name), d_above, unlinked)
+    for name in d_dirs:
+        if name not in s_dirs:
+            drop(os.path.join(dst, name), d_above, unlinked)
+
+    for name in s_files:
+        s, d = os.path.join(src, name), os.path.join(dst, name)
+        if is_link(d):
+            if os.path.isfile(d) and same_file(s, d):
+                continue
+            remove_link(d, unlinked)
+        elif os.path.isdir(d):
+            raise SystemExit(f"cannot put a file at {d}: "
+                             "the folder there holds files that are not synced")
+        elif os.path.lexists(d):
+            os.remove(d)
+        shutil.copy2(s, d)
+    for name in s_dirs:
+        s, d = os.path.join(src, name), os.path.join(dst, name)
+        if is_link(d):
+            if os.path.isdir(d) and same(s, d, s_above, d_above):
+                continue
+            remove_link(d, unlinked)
+        mirror(s, d, unlinked, s_above, d_above)
+    try:
+        shutil.copystat(src, dst)
+    except OSError:
+        pass
+
+
 def copy_skill(src, dst, backup_root):
-    if os.path.exists(dst):
+    """Make the skill at dst the same as the one at src, backing up dst first.
+
+    Only synced files are compared, backed up, copied or removed. dst may be
+    a link to a folder: then that folder is the skill. Returns the links
+    inside dst that had to be taken out.
+    """
+    unlinked = []
+    if os.path.isdir(dst):
         target = os.path.join(backup_root, os.path.basename(dst))
         i = 1
         while os.path.exists(target):  # same skill overwritten twice in one second
             target = os.path.join(backup_root, f"{os.path.basename(dst)}.{i}")
             i += 1
-        shutil.copytree(dst, target, ignore=shutil.ignore_patterns(*SKIP, "*.pyc"))
-        shutil.rmtree(dst)
-    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*SKIP, "*.pyc"))
+        mirror(dst, target, [])
+    elif is_link(dst):
+        remove_link(dst, unlinked)  # a broken link where the skill goes
+    elif os.path.lexists(dst):
+        raise SystemExit(f"{dst} is in the way: it is not a folder")
+    mirror(src, dst, unlinked)
+    return unlinked
 
 
 def load_json(path, default):
@@ -288,19 +426,24 @@ def apply(sync_dir, push, pull, p=None):
     for n in p["_identical"]:
         state[n] = p["_hashes"][n]["local"]
     done = {"pushed": [], "pulled": []}
+    unlinked = []
     for n, src_root, dst_root, side, key in (
             [(n, SKILLS, remote_skills, "remote", "pushed") for n in push_names]
             + [(n, remote_skills, SKILLS, "local", "pulled") for n in pull_names]):
         src = os.path.join(src_root, n)
         if not os.path.isfile(os.path.join(src, "SKILL.md")):
             raise SystemExit(f"no {'local' if key == 'pushed' else 'synced'} skill named {n}")
-        copy_skill(src, os.path.join(dst_root, n), os.path.join(backup, side))
+        gone = copy_skill(src, os.path.join(dst_root, n), os.path.join(backup, side))
+        if key == "pulled":
+            unlinked += [os.path.relpath(p, SKILLS).replace("\\", "/") for p in gone or ()]
         state[n] = digest(src)[0]
         done[key].append(n)
         save_state(sync_dir, state)  # after every copy, so a crash loses nothing
     save_state(sync_dir, state)
     if os.path.isdir(backup):
         done["backup"] = backup
+    if unlinked:
+        done["unlinked"] = unlinked  # links in this machine's skills replaced by real copies
     return done
 
 
@@ -406,6 +549,7 @@ def auto(sync_dir):
         status.update({
             "ok": not failed,
             "pushed": done["pushed"], "pulled": done["pulled"],
+            **({"unlinked": done["unlinked"]} if "unlinked" in done else {}),
             "conflicts": p["skills"]["conflicts"], "settling": p["skills"]["settling"],
             "manifest_added": {k: v for k, v in m["added"].items() if v},
             "uv_installed": installed, "uv_failed": failed,

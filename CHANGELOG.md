@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A pull no longer deletes a skill's `.git` folder, `node_modules`, `.venv`, `__pycache__` or `.pyc` files. They went with the rest of the folder and were not in the backup, so a skill that was a git clone lost its history.
+- A `.git` file (git submodule or worktree) is skipped by the hash as well as by the copy. It used to make the skill look changed after its first sync, and the second sync removed the file.
+- A linked folder inside a skill is hashed the way it is copied. It used to plan a pull right after the first sync, which replaced the link with a copy, and edits made in the linked folder were never pushed.
+- A broken link inside one skill no longer makes `plan` fail for every skill.
+- A skill folder that is itself a link can be pulled. The pull used to stop with an error.
+
+### Changed
+
+- A copy now updates the skill folder in place instead of replacing it, and leaves skipped entries where they are.
+- Links are read through but never written through. When a pull has to change what is behind a link, the link is replaced by a real file or folder and listed under `unlinked` in the result of `apply` and `auto`.
+
 ## [1.0.0] - 2026-10-12
 
 ### Added

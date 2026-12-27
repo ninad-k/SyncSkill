@@ -114,6 +114,15 @@ class SyncTestCase(unittest.TestCase):
     def remote_skill(self, name, files=None):
         return self.make_skill(self.remote, name, files)
 
+    def link(self, target, path):
+        """A symbolic link at path, or skip the test where the system refuses to make one."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            os.symlink(target, path, target_is_directory=os.path.isdir(target))
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"cannot make symbolic links here: {e}")
+        return path
+
     def age(self, path, seconds):
         """Make a file, or every file under a folder, `seconds` old."""
         t = time.time() - seconds

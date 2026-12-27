@@ -56,6 +56,10 @@ one). Then pass the names explicitly: `--push name` keeps this machine's copy,
 `--pull name` keeps the synced copy. The copy that gets overwritten is backed
 up to `.backup/` first.
 
+If the result has `unlinked`, tell the user. Each entry is a link inside one of
+their skills that a pull replaced with a real copy, because the synced copy
+differs there. What the link pointed to was not changed.
+
 Before pulling a skill this machine has never had, read its SKILL.md and any
 scripts in it. If something looks wrong, ask before pulling it.
 

@@ -31,6 +31,14 @@ class DigestTests(SyncTestCase):
             self.write(os.path.join(two, *rel.split("/")), "junk")
         self.assertEqual(self.sync.digest(one)[0], self.sync.digest(two)[0])
 
+    def test_ignored_names_are_skipped_whatever_they_are(self):
+        """A submodule or worktree has a .git file where a clone has a .git folder."""
+        one, two = self.pair()
+        for rel in (".git", "node_modules", ".venv", "__pycache__", "scripts/.git"):
+            self.write(os.path.join(two, *rel.split("/")), "a file, not a folder")
+        self.write(os.path.join(two, "folder.pyc", "x.py"), "inside a folder named like bytecode")
+        self.assertEqual(self.sync.digest(one)[0], self.sync.digest(two)[0])
+
     def test_ignored_files_do_not_set_modified_time(self):
         one, _ = self.pair()
         self.age(one, 5000)

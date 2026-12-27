@@ -1,5 +1,7 @@
 """apply(): copying, backups and the refusals."""
 import os
+import shutil
+import time
 import types
 import unittest
 import datetime
@@ -75,6 +77,120 @@ class CopyTests(SyncTestCase):
         done = self.apply(push="a")
         self.assertNotIn("backup", done)
         self.assertFalse(os.path.exists(os.path.join(self.sync_dir, ".backup")))
+
+
+class ReplaceTests(SyncTestCase):
+    """What changes inside a skill folder that already exists."""
+
+    def test_copy_keeps_modified_times(self):
+        src = self.local_skill("alpha", {"SKILL.md": "s\n", "ref/a.md": "a"})
+        self.age(src, 5000)
+        self.apply(push="alpha")
+        for rel in ("SKILL.md", "ref/a.md"):
+            copied = os.path.join(self.remote, "alpha", *rel.split("/"))
+            self.assertAlmostEqual(os.path.getmtime(copied), time.time() - 5000, delta=5)
+
+    def test_emptied_folder_is_removed(self):
+        self.local_skill("alpha", {"SKILL.md": "v1\n", "ref/a/b.md": "deep"})
+        self.sync_all()
+        shutil.rmtree(os.path.join(self.remote, "alpha", "ref"))
+        self.assertEqual(self.sync_all()["pulled"], ["alpha"])
+        self.assertEqual(os.listdir(os.path.join(self.skills, "alpha")), ["SKILL.md"])
+
+    def test_file_becomes_a_folder_and_a_file_again(self):
+        self.local_skill("alpha", {"SKILL.md": "v1\n", "ref": "a file\n"})
+        self.sync_all()
+        local, remote = os.path.join(self.skills, "alpha", "ref"), os.path.join(self.remote, "alpha", "ref")
+        os.remove(remote)
+        self.write(os.path.join(remote, "a.md"), "now a folder\n")
+        self.sync_all()
+        self.assertEqual(self.read(os.path.join(local, "a.md")), "now a folder\n")
+        shutil.rmtree(remote)
+        self.write(remote, "a file again\n")
+        self.sync_all()
+        self.assertEqual(self.read(local), "a file again\n")
+        self.assertClean(self.plan())
+
+    @unittest.skipIf(os.name == "nt", "Windows refuses to remove a read-only file")
+    def test_read_only_file_is_replaced(self):
+        src = self.local_skill("alpha", {"SKILL.md": "v1\n"})
+        self.sync_all()
+        os.chmod(os.path.join(src, "SKILL.md"), 0o444)
+        self.write(os.path.join(self.remote, "alpha", "SKILL.md"), "v2 remote\n")
+        self.sync_all()
+        self.assertEqual(self.read(os.path.join(src, "SKILL.md")), "v2 remote\n")
+
+    def test_a_file_where_the_skill_goes_is_left_alone(self):
+        self.remote_skill("alpha")
+        keep = self.write(os.path.join(self.skills, "alpha"), "a file, not a skill")
+        with self.assertRaises(SystemExit) as cm:
+            self.apply(pull="alpha")
+        self.assertIn("in the way", str(cm.exception))
+        self.assertEqual(self.read(keep), "a file, not a skill")
+
+
+class LeftAloneTests(SyncTestCase):
+    """Ignored entries belong to one machine: never copied, backed up or removed."""
+
+    IGNORED = (".git/HEAD", ".git/objects/ab/cdef", "node_modules/p/i.js", ".venv/lib/x.py",
+               "__pycache__/m.cpython-38.pyc", "stray.pyc", "scripts/__pycache__/r.pyc",
+               "scripts/old.pyc")
+
+    def synced_skill_with_local_extras(self):
+        src = self.local_skill("alpha", {"SKILL.md": "v1\n", "scripts/run.py": "print(1)\n"})
+        self.sync_all()
+        for rel in self.IGNORED:
+            self.write(os.path.join(src, *rel.split("/")), "local only")
+        return src
+
+    def test_pull_keeps_ignored_entries(self):
+        """A pull used to delete .git, so a cloned skill lost its history."""
+        src = self.synced_skill_with_local_extras()
+        self.write(os.path.join(self.remote, "alpha", "SKILL.md"), "v2 remote\n")
+        self.assertEqual(self.sync_all()["pulled"], ["alpha"])
+        self.assertEqual(self.read(os.path.join(src, "SKILL.md")), "v2 remote\n")
+        for rel in self.IGNORED:
+            self.assertEqual(self.read(os.path.join(src, *rel.split("/"))), "local only", rel)
+        self.assertClean(self.plan())
+
+    def test_git_file_is_kept_and_plans_nothing(self):
+        """A .git file used to be hashed but not copied, so the next sync pulled and removed it."""
+        src = self.local_skill("alpha")
+        git = self.write(os.path.join(src, ".git"), "gitdir: ../.git/modules/alpha\n")
+        self.sync_all()
+        self.assertFalse(os.path.exists(os.path.join(self.remote, "alpha", ".git")))
+        self.assertClean(self.plan())
+        self.write(os.path.join(self.remote, "alpha", "SKILL.md"), "v2 remote\n")
+        self.sync_all()
+        self.assertEqual(self.read(git), "gitdir: ../.git/modules/alpha\n")
+
+    def test_push_leaves_ignored_entries_in_the_shared_copy(self):
+        self.local_skill("alpha", {"SKILL.md": "v1\n"})
+        self.sync_all()
+        junk = self.write(os.path.join(self.remote, "alpha", "node_modules", "x.js"), "junk")
+        self.write(os.path.join(self.skills, "alpha", "SKILL.md"), "v2 local\n")
+        self.assertEqual(self.sync_all()["pushed"], ["alpha"])
+        self.assertTrue(os.path.isfile(junk))
+        self.assertClean(self.plan())
+
+    def test_folder_gone_from_the_source_keeps_its_ignored_entries(self):
+        src = self.synced_skill_with_local_extras()
+        shutil.rmtree(os.path.join(self.remote, "alpha", "scripts"))
+        self.sync_all()
+        self.assertFalse(os.path.exists(os.path.join(src, "scripts", "run.py")))
+        self.assertTrue(os.path.isfile(os.path.join(src, "scripts", "__pycache__", "r.pyc")))
+        self.assertClean(self.plan())
+
+    def test_file_cannot_replace_a_folder_that_holds_ignored_entries(self):
+        src = self.local_skill("alpha", {"SKILL.md": "v1\n", "ref/a.md": "a\n"})
+        self.sync_all()
+        keep = self.write(os.path.join(src, "ref", "node_modules", "x.js"), "local only")
+        shutil.rmtree(os.path.join(self.remote, "alpha", "ref"))
+        self.write(os.path.join(self.remote, "alpha", "ref"), "a file now\n")
+        with self.assertRaises(SystemExit) as cm:
+            self.sync_all()
+        self.assertIn("not synced", str(cm.exception))
+        self.assertEqual(self.read(keep), "local only")
 
 
 class BackupTests(SyncTestCase):
