@@ -62,15 +62,18 @@ jobs:
         env:
           # The runner is thrown away afterwards, so the Windows test may register a
           # real scheduled task. It never does on a developer's machine.
-          SYNCSKILL_TEST_TASK_SCHEDULER: "1"
+          CLAUDE_SYNC_TEST_TASK_SCHEDULER: "1"
 
+      # The next two run even when a test failed, so that one run shows everything.
       - name: Build the programs
+        if: ${{ !cancelled() }}
         run: cargo build --locked --release --target ${{ matrix.target }}
         env:
           # On Windows, build in the C runtime so the program needs nothing installed.
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
 
       - name: Compare with sync.py
+        if: ${{ !cancelled() }}
         working-directory: .
         run: python -m unittest discover -s tests -p "test_parity.py" -v
         env:

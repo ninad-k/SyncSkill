@@ -1356,8 +1356,10 @@ esac
 #[cfg(windows)]
 #[test]
 fn task_scheduler_schedule_is_installed_shown_and_removed() {
-    if std::env::var_os("SYNCSKILL_TEST_TASK_SCHEDULER").is_none() {
-        eprintln!("skipped: set SYNCSKILL_TEST_TASK_SCHEDULER=1 to register a real scheduled task");
+    if std::env::var_os("CLAUDE_SYNC_TEST_TASK_SCHEDULER").is_none() {
+        eprintln!(
+            "skipped: set CLAUDE_SYNC_TEST_TASK_SCHEDULER=1 to register a real scheduled task"
+        );
         return;
     }
     let w = World::new("task");

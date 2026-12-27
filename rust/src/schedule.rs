@@ -90,10 +90,19 @@ try {{
     )
 }
 
+/// The PowerShell script that unregisters the task if there is one.
+///
+/// It has to look first. Unregistering a task that is not there makes PowerShell exit
+/// with status 1 even when the error itself is silenced, and that would be reported as a
+/// failure.
 fn windows_remove_script() -> String {
+    let task = ps_quote(TASK_NAME);
     format!(
-        "Unregister-ScheduledTask -TaskName {} -Confirm:$false -ErrorAction SilentlyContinue",
-        ps_quote(TASK_NAME)
+        r#"$ErrorActionPreference = 'Stop'
+if (Get-ScheduledTask -TaskName {task} -ErrorAction SilentlyContinue) {{
+  Unregister-ScheduledTask -TaskName {task} -Confirm:$false
+}}
+exit 0"#
     )
 }
 
@@ -470,9 +479,15 @@ mod tests {
 
     #[test]
     fn remove_and_show_scripts_name_the_task() {
+        // The task is looked for first: unregistering one that is not there would make
+        // PowerShell exit with status 1, and removing nothing has to succeed.
         assert_eq!(
             windows_remove_script(),
-            "Unregister-ScheduledTask -TaskName 'ClaudeSync' -Confirm:$false -ErrorAction SilentlyContinue"
+            "$ErrorActionPreference = 'Stop'\n\
+             if (Get-ScheduledTask -TaskName 'ClaudeSync' -ErrorAction SilentlyContinue) {\n  \
+             Unregister-ScheduledTask -TaskName 'ClaudeSync' -Confirm:$false\n\
+             }\n\
+             exit 0"
         );
         let show = windows_show_script();
         assert!(show.starts_with(
