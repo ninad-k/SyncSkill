@@ -16,6 +16,13 @@ jobs:
           # Python 3.8 is not available on macOS arm runners.
           - os: macos-latest
             python: "3.8"
+          # Nor on Ubuntu 26.04, which ubuntu-latest now is.
+          - os: ubuntu-latest
+            python: "3.8"
+        include:
+          # Ubuntu 24.04 is the newest image that still has Python 3.8.
+          - os: ubuntu-24.04
+            python: "3.8"
     steps:
       - uses: actions/checkout@v4
 
