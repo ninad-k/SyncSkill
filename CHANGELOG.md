@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A broken link inside one skill no longer makes `plan` fail for every skill.
 - A skill folder that is itself a link can be pulled. The pull used to stop with an error.
 - A link from a skill into the shared copy of the same skill no longer makes a copy remove the shared files. They were in the backup, but the copy stopped with an error.
+- `schedule remove` no longer fails on Windows when no schedule is installed. PowerShell counted the missing task as a failure.
 
 ### Changed
 
