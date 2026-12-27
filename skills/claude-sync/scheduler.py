@@ -63,6 +63,22 @@ try {{
 """.strip()
 
 
+def windows_remove_script():
+    """Unregister the task if there is one.
+
+    It has to look first. Unregistering a task that is not there makes
+    PowerShell exit with status 1 even when the error itself is silenced,
+    and that would be reported as a failure.
+    """
+    return f"""
+$ErrorActionPreference = 'Stop'
+if (Get-ScheduledTask -TaskName {_ps(TASK_NAME)} -ErrorAction SilentlyContinue) {{
+  Unregister-ScheduledTask -TaskName {_ps(TASK_NAME)} -Confirm:$false
+}}
+exit 0
+""".strip()
+
+
 def _powershell(script):
     enc = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
@@ -145,8 +161,7 @@ def install(script, sync_dir=None, hours=4):
 
 def remove(script=None, sync_dir=None, hours=None):
     if os.name == "nt":
-        _powershell(f"Unregister-ScheduledTask -TaskName {_ps(TASK_NAME)} -Confirm:$false "
-                    "-ErrorAction SilentlyContinue")
+        _powershell(windows_remove_script())
         return {"removed": "Windows Task Scheduler", "task": TASK_NAME}
     if sys.platform == "darwin":
         path = launchd_path()

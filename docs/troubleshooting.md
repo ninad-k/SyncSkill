@@ -131,3 +131,7 @@ On Windows, if `python` opens the Microsoft Store, install Python from python.or
 ## A skill I just pulled is not listed, or a pull is skipped
 
 Unattended runs skip a skill whose shared copy changed in the last 2 minutes, in case it is still uploading. It shows as `settling` and is picked up on a later run. In an interactive run there is no such delay, so wait for your sync client to finish uploading before you run it.
+
+## A link in a skill became a real folder
+
+The result of `apply` or the unattended run lists it under `unlinked`. The shared folder holds real files, so a link is only kept while what it points to matches the shared copy. When another machine changes a file behind the link, the pull puts a real file or folder with the new content in the link's place. The folder the link pointed to is not changed, and the old content is also in `.backup/`. To go back to a link, copy the changes you want into that folder, delete the real copy and make the link again.

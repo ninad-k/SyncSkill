@@ -128,6 +128,8 @@ See [docs/how-it-works.md](docs/how-it-works.md) for the folder layout and the d
 
 - Nothing is deleted. A skill removed on one machine is not removed elsewhere.
 - Before a skill is overwritten, the old copy goes to `.backup/` in the shared folder. Unattended runs delete backups older than 30 days.
+- `.git`, `node_modules`, `.venv`, `__pycache__` and `.pyc` files are skipped and never touched, so a skill that is a git clone keeps its history when it is pulled.
+- Links inside a skill are never written through. If a pull has to change what is behind a link, the link is replaced by a real copy and reported.
 - Secret values are never written. In MCP servers, every value under `env` and `headers` is replaced with `<SET_ME>`.
 - Your home path is stored as `{HOME}` and filled in again on each machine.
 - Unattended runs take a lock, so two cannot overlap on one machine. A lock older than 30 minutes is treated as stale.
@@ -143,6 +145,7 @@ See [docs/how-it-works.md](docs/how-it-works.md) for the folder layout and the d
 - The 2-minute settle check uses file modified times, so it is a heuristic. It cannot see an upload that is still in progress.
 - Only `env` and `headers` values are stripped from MCP servers. Do not put secrets in `args` or URLs.
 - There is no ignore list. Every skill folder under `~/.claude/skills` is synced.
+- The shared folder holds real files, never links. What a link inside a skill points to is copied with the skill.
 
 ## Development
 

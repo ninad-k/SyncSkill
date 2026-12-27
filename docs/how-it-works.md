@@ -25,9 +25,22 @@ Folders are created as needed. A backup folder only appears when something was a
 
 ## What counts as a skill
 
-A skill is a folder directly under `~/.claude/skills` that contains a `SKILL.md`. The whole folder is synced, except `.git`, `__pycache__`, `node_modules`, `.venv` and `.pyc` files, which are skipped. Each skill is reduced to a SHA-256 hash of its relative file paths and file contents. Modified times are used only to report which side of a conflict is newer, and for the settle check below.
+A skill is a folder directly under `~/.claude/skills` that contains a `SKILL.md`. The whole folder is synced, except anything named `.git`, `__pycache__`, `node_modules` or `.venv`, and anything whose name ends in `.pyc`. These are skipped at any depth, whether they are files, folders or links. Each skill is reduced to a SHA-256 hash of its relative file paths and file contents. Modified times are used only to report which side of a conflict is newer, and for the settle check below.
 
-When a skill is copied, the destination folder is replaced by the source folder. The old destination is backed up first, so a file deleted inside a skill is deleted in the copy, but the previous version is in `.backup/`.
+When a skill is copied, the synced files in the destination are made the same as the source: new and changed files are copied, and files that are gone from the source are removed. What the destination held is backed up first, so the previous version is in `.backup/`.
+
+Skipped entries in the destination are never touched. A pull leaves a skill's `.git` folder, `node_modules` and `.venv` where they are. A folder that still holds one of them stays, even when all its synced files are gone.
+
+### Links
+
+Links (symbolic links, and junctions on Windows) are read through but never written through:
+
+- What a link points to is hashed and copied as if it were inside the skill. The shared folder holds real files, never links, so anything you link into a skill is uploaded with it.
+- A link that already leads to the same content as the copy being pulled is left alone.
+- When a pull has to change something behind a link, the link is replaced by a real file or folder with the new content. What the link pointed to is not changed. `apply` and `auto` list each replaced link under `unlinked`, as `skill/path`.
+- A broken link, and a link that leads back to a folder it is inside, are skipped.
+- A link that leads into the shared copy of the same skill makes the two sides one folder or one file. There is nothing to copy there, so it is left alone.
+- The skill folder itself may be a link, for example into a repository checkout. The folder it points to is then the skill, and a pull updates that folder.
 
 ## The per-machine state file
 
@@ -125,7 +138,7 @@ Anything in these categories sets `needs_you` to true in `last-run.json`. `sync.
 }
 ```
 
-`ok` is false when a uv install failed. When the run itself fails, the file holds `run_at`, `machine`, `ok: false` and an `error` message instead. Each conflict is an object with `name`, `newer`, `local_modified` and `remote_modified`.
+`ok` is false when a uv install failed. When the run itself fails, the file holds `run_at`, `machine`, `ok: false` and an `error` message instead. Each conflict is an object with `name`, `newer`, `local_modified` and `remote_modified`. An `unlinked` list is added when a pull replaced a link (see [Links](#links)).
 
 A `sync.log` line looks like this:
 
