@@ -2,7 +2,7 @@
 
 claude-sync is a Claude Code skill that keeps your Claude Code setup in step across several computers signed into the same account. It copies personal skills, user-scope MCP servers and uv tools through a shared cloud folder (OneDrive by default, or any synced folder you point it at), and checks which account plugins and connectors are enabled on each machine. You can run it interactively with `/claude-sync`, where Claude walks you through conflicts, secrets and MCP servers, or let a scheduler it installs run an unattended sync at login and every few hours.
 
-It is written in standard-library Python (3.8 or newer), has no dependencies, and makes no network calls of its own.
+It is written in standard-library Python (3.8 or newer), has no dependencies, and makes no network calls of its own. For a machine without Python, the same tool is also there as a single Rust program: see [The Rust version](#the-rust-version).
 
 ## Why
 
@@ -118,6 +118,17 @@ All commands print JSON. Run them as `python sync.py <command>` from the skill f
 | `--connectors a,b` | `manifest` | Connectors visible on this machine, to record in the manifest. |
 | `--every HOURS` | `schedule install` | Interval in hours. Default 4, minimum 1. |
 
+## The Rust version
+
+`rust/` holds the same tool as one program, `syncskill`. It takes the same commands, prints the same output and reads and writes the same files, so a machine can use either, and machines that use different ones can share a folder. It needs no Python and starts almost at once.
+
+```bash
+cargo install --locked --git https://github.com/ninad-k/SyncSkill syncskill
+syncskill plan
+```
+
+Wherever these pages say `python sync.py <command>`, `syncskill <command>` does the same. `/claude-sync` uses it when it is installed. The crate is not on crates.io, and `cargo install claude-sync` installs an unrelated program. Installing, switching a machine over and the few differences are in [docs/rust.md](docs/rust.md).
+
 ## How it works
 
 Each skill is hashed and compared three ways: this machine, the shared folder, and the version recorded at this machine's last sync. That tells claude-sync whether to push, pull or flag a conflict. The shared folder holds `skills/`, `manifest.json`, one folder per machine with its last unattended run, and `.backup/`.
@@ -151,6 +162,16 @@ See [docs/how-it-works.md](docs/how-it-works.md) for the folder layout and the d
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+The Rust version has its own tests, and one that compares it with `sync.py` step by step:
+
+```bash
+cd rust
+cargo test
+cargo build --release
+cd ..
+SYNCSKILL_BIN=rust/target/release/syncskill python -m unittest discover -s tests -p "test_parity.py" -v
 ```
 
 ## Contributing

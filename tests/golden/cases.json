@@ -1,0 +1,102 @@
+{
+  "windows": [
+    {
+      "file": "windows-plain.ps1",
+      "args": [
+        "C:\\Tools\\syncskillw.exe",
+        "auto"
+      ],
+      "hours": 4
+    },
+    {
+      "file": "windows-quoted.ps1",
+      "args": [
+        "C:\\Users\\O'Brien\\My Tools\\pythonw.exe",
+        "-I",
+        "C:\\Users\\O'Brien\\sync.py",
+        "auto",
+        "--dir",
+        "D:\\One Drive\\O'Brien's Sync",
+        ""
+      ],
+      "hours": 12
+    }
+  ],
+  "launchd": [
+    {
+      "file": "launchd-plain.plist",
+      "args": [
+        "/usr/local/bin/syncskill",
+        "auto"
+      ],
+      "hours": 4
+    },
+    {
+      "file": "launchd-escaped.plist",
+      "args": [
+        "/Users/me/My Tools/syncskill",
+        "auto",
+        "--dir",
+        "/Users/me/My <Sync> & \"Co\"/\u00e9t\u00e9"
+      ],
+      "hours": 30
+    }
+  ],
+  "cron": [
+    {
+      "file": "cron-hourly.txt",
+      "args": [
+        "/usr/bin/syncskill",
+        "auto"
+      ],
+      "hours": 4
+    },
+    {
+      "file": "cron-quoted.txt",
+      "args": [
+        "/opt/my tools/python3",
+        "-I",
+        "/home/me/it's/sync.py",
+        "auto",
+        "--dir",
+        "/mnt/one drive/$HOME \"x\" \u00e9",
+        ""
+      ],
+      "hours": 23
+    },
+    {
+      "file": "cron-daily.txt",
+      "args": [
+        "/usr/bin/syncskill",
+        "auto",
+        "--dir",
+        "/srv/sync"
+      ],
+      "hours": 24
+    },
+    {
+      "file": "cron-every-other-day.txt",
+      "args": [
+        "/usr/bin/syncskill",
+        "auto"
+      ],
+      "hours": 60
+    }
+  ],
+  "encoded": [
+    {
+      "script": "",
+      "base64": ""
+    },
+    {
+      "script": "'x'",
+      "base64": "JwB4ACcA"
+    },
+    {
+      "script": "Get-Date 'x'\n# \u00e9 \ud83d\ude00",
+      "base64": "RwBlAHQALQBEAGEAdABlACAAJwB4ACcACgAjACAA6QAgAD3YAN4="
+    }
+  ],
+  "windows_remove": "windows-remove.ps1",
+  "windows_show": "windows-show.ps1"
+}

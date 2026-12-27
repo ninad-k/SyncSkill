@@ -1,0 +1,103 @@
+name: Rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned, so that the lints of a newer compiler cannot fail a run on their own.
+  # Raise it when you like; rust/Cargo.toml says the oldest compiler that works.
+  RUST_TOOLCHAIN: "1.100"
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The programs kept from each run are built for these targets. The Linux
+          # one is static, so it runs on any distribution.
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            exe: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            exe: ".exe"
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            exe: ""
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --component clippy,rustfmt --target ${{ matrix.target }}
+          rustup default "$RUST_TOOLCHAIN"
+          cargo --version
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+        env:
+          # The runner is thrown away afterwards, so the Windows test may register a
+          # real scheduled task. It never does on a developer's machine.
+          CLAUDE_SYNC_TEST_TASK_SCHEDULER: "1"
+
+      # The next two run even when a test failed, so that one run shows everything.
+      - name: Build the programs
+        if: ${{ !cancelled() }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
+        env:
+          # On Windows, build in the C runtime so the program needs nothing installed.
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+
+      - name: Compare with sync.py
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python -m unittest discover -s tests -p "test_parity.py" -v
+        env:
+          SYNCSKILL_BIN: ${{ github.workspace }}/rust/target/${{ matrix.target }}/release/syncskill${{ matrix.exe }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syncskill-${{ matrix.target }}
+          path: |
+            rust/target/${{ matrix.target }}/release/syncskill${{ matrix.exe }}
+            rust/target/${{ matrix.target }}/release/syncskillw${{ matrix.exe }}
+          if-no-files-found: error
+
+  oldest-rust:
+    name: oldest supported Rust
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with the version in Cargo.toml
+        run: |
+          oldest=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$oldest" --profile minimal --no-self-update
+          cargo "+$oldest" build --locked

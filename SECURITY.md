@@ -6,7 +6,9 @@
 - **`~/.claude/claude-sync-state.json`**: the record of what was last synced on this machine, used for the three-way merge.
 - **`~/.claude/claude-sync-last-run.json`**: the status of this machine's last unattended run.
 - **`~/.claude/claude-sync.lock`**: a lock file that stops two syncs running at once on the same machine. A lock older than 30 minutes is treated as stale.
-- **The OS scheduler**: when you turn on the schedule, a Windows Task Scheduler task, a launchd plist or a crontab entry is created to run `sync.py auto`.
+- **The OS scheduler**: when you turn on the schedule, a Windows Task Scheduler task, a launchd plist or a crontab entry is created to run `sync.py auto`, or `syncskill auto` if the Rust program installed it.
+
+The Rust program, `syncskill`, reads and writes the same files in the same places, and nothing else.
 
 ## Secrets
 

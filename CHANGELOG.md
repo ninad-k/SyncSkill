@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A Rust version of the tool, `syncskill`, in `rust/`: one program with the same commands, output and files as `sync.py`, for machines without Python. `/claude-sync` uses it when it is installed. See [docs/rust.md](docs/rust.md).
+- A test that runs `sync.py` and `syncskill` through the same steps and compares what they print and every file they write, and stored copies of the text given to each scheduler, checked against both tools.
+
 ### Fixed
 
 - A pull no longer deletes a skill's `.git` folder, `node_modules`, `.venv`, `__pycache__` or `.pyc` files. They went with the rest of the folder and were not in the backup, so a skill that was a git clone lost its history.

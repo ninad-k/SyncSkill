@@ -23,6 +23,16 @@ The job runs this command:
 - The path to `sync.py` is recorded as an absolute path. If you move or reinstall the skill, run `schedule install` again.
 - `--dir` is included only if you passed `--dir` to `schedule install`. Otherwise the job finds the folder itself each run, using `CLAUDE_SYNC_DIR` and the OneDrive lookup. A scheduler may not see environment variables you set in a shell, so pass `--dir` at install time if you rely on a custom folder.
 
+## With the Rust program
+
+`syncskill schedule install` sets up the same job. The one difference is the command it runs:
+
+```
+<path to syncskill> auto [--dir <folder>]
+```
+
+On Windows that is `syncskillw.exe` from the same folder as `syncskill.exe`: the same program built without a console, so no window appears. The rest of this page applies as it stands. The task name, the LaunchAgent label and the crontab tag are the same, so either tool can replace, show or remove a job that the other installed. See [rust.md](rust.md).
+
 ## Windows
 
 | | |

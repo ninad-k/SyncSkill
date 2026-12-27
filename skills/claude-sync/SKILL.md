@@ -22,7 +22,15 @@ connectors), `machines/<name>/` (each machine's last unattended run) and
 The tool is `sync.py` in this skill's base directory (shown when the skill
 loads; usually `~/.claude/skills/claude-sync`). Below, `SYNC` means
 `python "<base directory>/sync.py"`. It needs Python 3.8 or newer (`python`,
-`python3` or `py`). If none is installed, say so and stop.
+`python3` or `py`).
+
+The same tool also exists as one program, `syncskill` (the Rust version, which
+the user installs with cargo). It takes the same commands, prints the same
+output and uses the same files. If `syncskill --version` prints `syncskill` and
+a version number, `SYNC` means `syncskill`, and Python is not needed.
+
+If there is neither Python nor `syncskill`, say so and stop. Install neither
+unasked.
 
 ## Step 1: plan
 
@@ -130,8 +138,10 @@ machine, so wait for a yes:
 SYNC schedule install --every 4
 ```
 
-It runs `sync.py auto` at login and every 4 hours, as the user, with no admin
-rights (Windows Task Scheduler, launchd on macOS, cron on Linux). The
+It runs `SYNC auto` at login and every 4 hours, as the user, with no admin
+rights (Windows Task Scheduler, launchd on macOS, cron on Linux). The job runs
+whichever tool installed it, so after the user changes from one to the other,
+offer to install it again. The
 unattended run syncs skills that changed on one side only, updates the
 manifest and installs missing uv tools. It leaves conflicts, MCP servers and
 anything needing a secret for the next `/claude-sync`, and records them in

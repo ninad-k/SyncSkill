@@ -111,7 +111,7 @@ crontab -l | grep claude-sync
 
 If there are no lines, run `schedule install` again. Check that the cron service is running. Cron output is discarded, so run the command from the cron line in a terminal to see errors.
 
-If you moved the skill folder or changed the Python installation, run `schedule install` again, because the job stores absolute paths. See [scheduling.md](scheduling.md).
+If you moved the skill folder or changed the Python installation, run `schedule install` again, because the job stores absolute paths. The same goes for the `syncskill` program, if the job runs that. See [scheduling.md](scheduling.md).
 
 ## Python not found
 
@@ -127,6 +127,8 @@ py --version
 ```
 
 On Windows, if `python` opens the Microsoft Store, install Python from python.org or turn off the "App execution aliases" for it in Settings, then use `py` or `python`. After installing Python, run `schedule install` again so the job uses the new interpreter.
+
+A machine can also do without Python: the Rust version of the tool is a single program. See [rust.md](rust.md).
 
 ## A skill I just pulled is not listed, or a pull is skipped
 
